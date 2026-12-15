@@ -28,7 +28,7 @@ Everything comes from [iNaturalist](https://www.inaturalist.org), from people po
 - **Coming soon:** plants whose flowering starts next month, or that people have tagged in bud this month.
 - A plant's flowering months come from people's "Flowers" and "Flower Buds" tags on sightings within about 400 km.
 
-The app asks iNaturalist one question a little over a second apart, as it asks of apps, and keeps the answers on your phone for a few hours (sightings) to two weeks (flowering months), so most opens ask nothing new. Photos belong to the people named under them and are only shown when they carry a Creative Commons license. Place names typed in the search are looked up on [OpenStreetMap](https://www.openstreetmap.org/copyright) through komoot's free [Photon](https://photon.komoot.io) search, which sends it what you type.
+The app asks iNaturalist one question a little over a second apart, as it asks of apps, and keeps the answers on your phone for a few hours (sightings) to two weeks (flowering months), so most opens ask nothing new. Photos belong to the people named under them and are only shown when they carry a Creative Commons license. Place names typed in the search are looked up on [OpenStreetMap](https://www.openstreetmap.org/copyright) through komoot's free [Photon](https://photon.komoot.io) search, which sends it what you type. When Photon can't be reached, the search asks [Open-Meteo's](https://open-meteo.com/en/docs/geocoding-api) place names instead.
 
 ## Make your own copy
 

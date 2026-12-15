@@ -1734,6 +1734,34 @@
         return bits.slice(0, 2).join(', ');
     }
 
+    async function photonSearch(q) {
+        const bias = place ? `&lat=${place.lat}&lon=${place.lon}` : '';
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 6000);
+        try {
+            const res = await fetch(`${PLACE_API}/api/?q=${encodeURIComponent(q)}&limit=8&lang=en${bias}`, { signal: ctrl.signal });
+            if (!res.ok) throw new Error('place search ' + res.status);
+            const data = await res.json();
+            return (data.features || []).map(f => {
+                const pr = f.properties || {};
+                const [lon, lat] = f.geometry.coordinates;
+                return { name: pr.name || q, where: describePlace(pr), lat: Math.round(lat * 1e4) / 1e4, lon: Math.round(lon * 1e4) / 1e4 };
+            });
+        } finally { clearTimeout(timer); }
+    }
+
+    // Open-Meteo's place names (from GeoNames), for when Photon can't be reached
+    async function meteoSearch(q) {
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=en&format=json`);
+        if (!res.ok) throw new Error('place search ' + res.status);
+        const data = await res.json();
+        return (data.results || []).map(r => ({
+            name: r.name,
+            where: [r.admin1 && r.admin1 !== r.name ? r.admin1 : '', r.country_code !== 'US' ? r.country : ''].filter(Boolean).join(', '),
+            lat: Math.round(r.latitude * 1e4) / 1e4, lon: Math.round(r.longitude * 1e4) / 1e4
+        }));
+    }
+
     function search(q) {
         clearTimeout(searchTimer);
         if (q.length < 2) { found = []; renderList(); return; }
@@ -1741,17 +1769,12 @@
         renderList();
         searchTimer = setTimeout(async () => {
             try {
-                const bias = place ? `&lat=${place.lat}&lon=${place.lon}` : '';
-                const res = await fetch(`${PLACE_API}/api/?q=${encodeURIComponent(q)}&limit=8&lang=en${bias}`);
-                if (!res.ok) throw new Error('place search ' + res.status);
-                const data = await res.json();
+                let list;
+                try { list = await photonSearch(q); }
+                catch (e) { list = await meteoSearch(q); } // Photon is down now and then
                 if ($('search').value.trim() !== q) return;
                 const seen = new Set();
-                found = (data.features || []).map(f => {
-                    const pr = f.properties || {};
-                    const [lon, lat] = f.geometry.coordinates;
-                    return { name: pr.name || q, where: describePlace(pr), lat: Math.round(lat * 1e4) / 1e4, lon: Math.round(lon * 1e4) / 1e4 };
-                }).filter(p => { const k = p.name + p.where; if (seen.has(k)) return false; seen.add(k); return true; });
+                found = list.filter(p => { const k = p.name + p.where; if (seen.has(k)) return false; seen.add(k); return true; });
                 lastQuery = q;
                 searchState = 'idle';
             } catch (e) {
@@ -1764,7 +1787,9 @@
 
     async function nameFor(lat, lon) {
         try {
-            const res = await fetch(`${PLACE_API}/reverse?lat=${lat}&lon=${lon}&lang=en`);
+            const ctrl = new AbortController();
+            setTimeout(() => ctrl.abort(), 5000);
+            const res = await fetch(`${PLACE_API}/reverse?lat=${lat}&lon=${lon}&lang=en`, { signal: ctrl.signal });
             const data = await res.json();
             const pr = ((data.features || [])[0] || {}).properties || {};
             const name = pr.city || pr.town || pr.village || pr.county || pr.name;
