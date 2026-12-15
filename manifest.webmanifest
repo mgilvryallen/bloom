@@ -1,0 +1,27 @@
+{
+  "name": "Bloom",
+  "short_name": "Bloom",
+  "description": "A meadow of what's flowering near you this week, grown from people's iNaturalist sightings. Plants seen in flower lately bloom bright, ones that usually flower now bloom pale, and buds show what's coming. Pick any place, and tap for the list, photos and the year's bloom.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e9e4d4",
+  "theme_color": "#e9e4d4",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

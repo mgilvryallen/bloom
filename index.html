@@ -1,0 +1,1826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Bloom</title>
+    <meta name="description" content="A meadow of what's flowering near you this week, grown from people's iNaturalist sightings. Plants seen in flower lately bloom bright, ones that usually flower now bloom pale, and buds show what's coming. Pick any place, and tap for the list, photos and the year's bloom.">
+    <meta name="theme-color" content="#e9e4d4">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Bloom">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <style>
+        @font-face {
+            font-family: 'Rug Pull';
+            src: url('fonts/TAYRugPull.otf') format('opentype');
+            font-display: swap;
+        }
+
+        @font-face {
+            font-family: 'Lumios Typewriter';
+            src: url('fonts/LumiosTypewriter-Old.ttf') format('truetype');
+            font-display: swap;
+        }
+
+        :root {
+            --ink: #2f2a1f;
+            --soft: #6b6350;
+            --paper: #f7f4ea;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            height: 100%;
+            overflow: hidden;
+            background: #e9e4d4;
+        }
+
+        body {
+            font-family: 'Lumios Typewriter', Georgia, serif;
+            color: var(--ink);
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        /* Dark sky, light words */
+        body.night {
+            --ink: #eee9dc;
+            --soft: #b9b3a3;
+        }
+
+        canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .reading {
+            position: fixed;
+            top: calc(26px + env(safe-area-inset-top));
+            left: calc(24px + env(safe-area-inset-left));
+            right: calc(24px + env(safe-area-inset-right));
+            pointer-events: none;
+            transition: opacity 1.2s ease;
+        }
+
+        .place {
+            pointer-events: auto;
+            display: inline-block;
+            font-size: 15px;
+            letter-spacing: 0.02em;
+            color: var(--soft);
+            background: none;
+            border: 0;
+            font-family: inherit;
+            padding: 6px 0;
+            cursor: pointer;
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .place::after {
+            content: ' ›';
+            opacity: 0.6;
+        }
+
+        .count {
+            font-family: 'Rug Pull', Georgia, serif;
+            font-weight: normal;
+            font-size: clamp(64px, 22vw, 120px);
+            line-height: 0.95;
+            margin-top: 2px;
+            min-height: 0.95em;
+        }
+
+        .count small {
+            font-size: 0.26em;
+            margin-left: 0.18em;
+            color: var(--soft);
+        }
+
+        .note {
+            margin-top: 10px;
+            font-size: 15px;
+            line-height: 1.45;
+            color: var(--soft);
+            max-width: 23em;
+            text-wrap: pretty;
+        }
+
+        .quiet .reading {
+            opacity: 0;
+        }
+
+        /* A plant's name, shown where it was tapped */
+        .tag {
+            position: fixed;
+            left: 0;
+            top: 0;
+            max-width: 15em;
+            padding: 7px 10px 8px;
+            border-radius: 10px;
+            background: rgba(247, 244, 234, 0.94);
+            color: #2f2a1f;
+            font-size: 13px;
+            line-height: 1.35;
+            box-shadow: 0 4px 18px rgba(40, 32, 20, 0.16);
+            pointer-events: none;
+            opacity: 0;
+            transform: translate(-50%, -100%) translateY(-14px);
+            transition: opacity 0.3s ease;
+            z-index: 3;
+        }
+
+        .tag.show {
+            opacity: 1;
+        }
+
+        .tag b {
+            font-weight: normal;
+            font-family: 'Rug Pull', Georgia, serif;
+            font-size: 16px;
+            display: block;
+        }
+
+        .tag i {
+            color: #6b6350;
+        }
+
+        /* Sheets: the place picker and the details */
+        .sheet {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            max-height: 86vh;
+            max-height: 86dvh;
+            background: var(--paper);
+            color: #2f2a1f;
+            border-radius: 18px 18px 0 0;
+            box-shadow: 0 -8px 40px rgba(40, 32, 20, 0.18);
+            transform: translateY(105%);
+            transition: transform 0.35s ease;
+            display: flex;
+            flex-direction: column;
+            padding-bottom: env(safe-area-inset-bottom);
+            z-index: 5;
+            max-width: 640px;
+            margin: 0 auto;
+        }
+
+        .sheet.open {
+            transform: none;
+        }
+
+        .sheet-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 16px 18px 10px;
+        }
+
+        .sheet-head h2 {
+            flex: 1;
+            font-family: 'Rug Pull', Georgia, serif;
+            font-weight: normal;
+            font-size: 24px;
+            color: #2f2a1f;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .close {
+            border: 0;
+            background: none;
+            font: inherit;
+            font-size: 15px;
+            color: #6b6350;
+            padding: 10px 4px 10px 12px;
+            cursor: pointer;
+        }
+
+        .sheet-body {
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 0 18px 22px;
+            -webkit-user-select: text;
+            user-select: text;
+        }
+
+        .search-row {
+            display: flex;
+            gap: 8px;
+            padding: 0 18px 10px;
+        }
+
+        .search-row input {
+            flex: 1;
+            min-width: 0;
+            font: inherit;
+            font-size: 16px;
+            padding: 10px 12px;
+            border: 1px solid #d6cfbd;
+            border-radius: 10px;
+            background: #fff;
+            color: #2f2a1f;
+        }
+
+        .btn {
+            font: inherit;
+            font-size: 15px;
+            padding: 10px 14px;
+            border-radius: 10px;
+            border: 1px solid #d6cfbd;
+            background: #fff;
+            color: #2f2a1f;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .list button {
+            display: flex;
+            width: 100%;
+            align-items: baseline;
+            gap: 10px;
+            text-align: left;
+            font: inherit;
+            font-size: 16px;
+            color: #2f2a1f;
+            background: none;
+            border: 0;
+            border-bottom: 1px solid #e8e2d3;
+            padding: 12px 2px;
+            cursor: pointer;
+        }
+
+        .list .name {
+            flex: 1;
+        }
+
+        .list .meta {
+            font-size: 13px;
+            color: #6b6350;
+            white-space: nowrap;
+        }
+
+        .section {
+            margin: 0;
+            padding: 18px 2px 6px;
+            font-size: 13px;
+            letter-spacing: 0.04em;
+            color: #7a715c;
+            border-bottom: 1px solid #e8e2d3;
+        }
+
+        .hint {
+            font-size: 13px;
+            color: #6b6350;
+            padding: 10px 2px;
+        }
+
+        .facts {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 8px 16px;
+            font-size: 15px;
+            margin-bottom: 14px;
+        }
+
+        .facts dt {
+            color: #6b6350;
+        }
+
+        .facts dd {
+            text-align: right;
+        }
+
+        .chart {
+            width: 100%;
+            height: 120px;
+            display: block;
+            margin: 4px 0 4px;
+        }
+
+        .key {
+            font-size: 13px;
+            color: #6b6350;
+            margin-bottom: 6px;
+        }
+
+        .plants a {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            padding: 10px 2px;
+            border-bottom: 1px solid #e8e2d3;
+            color: inherit;
+            text-decoration: none;
+        }
+
+        .plants .pic {
+            flex: none;
+            width: 52px;
+            height: 52px;
+            border-radius: 9px;
+            background: #e8e2d3 center / cover no-repeat;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .plants .dot {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+        }
+
+        .plants .words {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .plants .common {
+            font-size: 16px;
+            display: block;
+        }
+
+        .plants .sci {
+            font-size: 13px;
+            font-style: italic;
+            color: #6b6350;
+        }
+
+        .plants .when {
+            font-size: 13px;
+            color: #6b6350;
+            display: block;
+        }
+
+        .plants .credit {
+            font-size: 11px;
+            color: #8d846f;
+            display: block;
+            margin-top: 2px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .about {
+            font-size: 13px;
+            line-height: 1.5;
+            color: #6b6350;
+            margin: 18px 0 16px;
+        }
+
+        .about a {
+            color: inherit;
+        }
+
+        .sheet-foot {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .scrim {
+            position: fixed;
+            inset: 0;
+            background: rgba(40, 32, 20, 0.18);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.35s ease;
+            z-index: 4;
+        }
+
+        .scrim.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .sheet, .scrim, .reading, .tag { transition: none; }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="scene" aria-hidden="true"></canvas>
+
+    <div class="reading" id="reading">
+        <button class="place" id="placeBtn" aria-label="Change place">Bloom</button>
+        <div class="count" id="count" aria-live="polite"></div>
+        <p class="note" id="note"></p>
+    </div>
+    <div class="tag" id="tag"></div>
+
+    <div class="scrim" id="scrim"></div>
+
+    <section class="sheet" id="picker" aria-label="Choose a place">
+        <div class="sheet-head">
+            <h2>Places</h2>
+            <button class="close" data-close>Done</button>
+        </div>
+        <div class="search-row">
+            <input id="search" type="search" placeholder="A town, a park, a valley" autocomplete="off" spellcheck="false">
+            <button class="btn" id="nearMe">Near me</button>
+        </div>
+        <div class="sheet-body">
+            <div class="list" id="list"></div>
+        </div>
+    </section>
+
+    <section class="sheet" id="details" aria-label="What's flowering">
+        <div class="sheet-head">
+            <h2 id="detailTitle">In flower</h2>
+            <button class="close" data-close>Done</button>
+        </div>
+        <div class="sheet-body">
+            <dl class="facts" id="facts"></dl>
+            <svg class="chart" id="chart" role="img" aria-label="Flowering sightings here by month"></svg>
+            <p class="key" id="chartKey"></p>
+            <div class="plants" id="plants"></div>
+            <p class="about" id="about"></p>
+            <div class="sheet-foot">
+                <button class="btn" id="changePlace">Change place</button>
+                <button class="btn" id="refresh">Check for new sightings</button>
+            </div>
+        </div>
+    </section>
+
+<script>
+{
+    // Ashland, Oregon, at the south end of the Rogue Valley
+    const DEFAULT_PLACE = { name: 'Ashland', where: 'Oregon', lat: 42.1946, lon: -122.7095 };
+
+    // iNaturalist: plants people posted near the place, and when each kind usually flowers.
+    // v2 lets us ask for just the fields we use; v1 answers the same questions if v2 can't be reached.
+    const INAT = 'https://api.inaturalist.org';
+    const FLOWERING_PLANTS = 47125;      // angiosperms
+    const NOT_WILDFLOWERS = '47434,47161'; // grasses and sedges
+    const POLLINATORS = '47157,630955,6313'; // butterflies and moths, bees, hummingbirds
+    const LOCAL_KM = [25, 60, 120];      // how far around the place to look, widened where sightings are few
+    const REGION_KM = 400;               // how far to look for a plant's flowering months
+    const RECENT_DAYS = 14;
+
+    const $ = id => document.getElementById(id);
+    const canvas = $('scene');
+    const ctx = canvas.getContext('2d');
+    const params = new URLSearchParams(location.search);
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const lang = (navigator.language || 'en-US');
+    const useMiles = /^en-(US|LR|MM)$/i.test(lang) || /^en$/i.test(lang);
+
+    // ---------- small helpers ----------
+
+    const store = {
+        get(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } },
+        set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* full or blocked: carry on */ } }
+    };
+
+    const pad = n => String(n).padStart(2, '0');
+    const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const monthAfter = (m, k) => ((m - 1 + k) % 12 + 12) % 12 + 1; // months 1-12
+    const distance = km => useMiles ? `${Math.round(km * 0.621371)} mi` : `${km} km`;
+    const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+    const smooth = (lo, hi, x) => { const k = clamp((x - lo) / (hi - lo), 0, 1); return k * k * (3 - 2 * k); };
+
+    function hashOf(text) {
+        let h = 2166136261;
+        for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+        return h >>> 0;
+    }
+    function seeded(seed) {
+        let a = seed >>> 0;
+        return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    }
+
+    const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    const toHex = c => '#' + c.map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
+    const mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k);
+    const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+
+    function list(names) {
+        if (names.length <= 1) return names.join('');
+        if (names.length === 2) return names.join(' and ');
+        return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+    }
+    const upper = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+
+    // ---------- talking to iNaturalist, gently ----------
+
+    // One request at a time, a little over a second apart, as iNaturalist asks of apps
+    let queue = Promise.resolve();
+    let lastAsk = 0;
+    let v1Only = store.get('bloom-v1') === true;
+
+    function ask(path, query, fields) {
+        const run = async () => {
+            const wait = 1100 - (Date.now() - lastAsk);
+            if (wait > 0) await new Promise(r => setTimeout(r, wait));
+            lastAsk = Date.now();
+            const q = new URLSearchParams(query);
+            if (!q.has('locale')) q.set('locale', lang);
+            const get = async (version) => {
+                const qq = new URLSearchParams(q);
+                if (version === 'v2' && fields) qq.set('fields', fields);
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 25000);
+                try {
+                    const res = await fetch(`${INAT}/${version}/${path}?${qq}`, { signal: ctrl.signal });
+                    if (res.status === 429) { const e = new Error('busy'); e.busy = true; throw e; }
+                    if (!res.ok) { const e = new Error('iNaturalist answered ' + res.status); e.status = res.status; throw e; }
+                    return await res.json();
+                } finally { clearTimeout(timer); }
+            };
+            try {
+                if (v1Only || !fields) return await get('v1');
+                try { return await get('v2'); }
+                catch (e) {
+                    if (e.busy || (e.status && e.status < 500 && e.status !== 422 && e.status !== 400)) throw e;
+                    // v2 didn't answer this browser: use v1 from now on
+                    const out = await get('v1');
+                    v1Only = true; store.set('bloom-v1', true);
+                    return out;
+                }
+            } catch (e) {
+                if (!e.busy) throw e;
+                // Too many asks: wait, then try once more
+                await new Promise(r => setTimeout(r, 6000));
+                lastAsk = Date.now();
+                return await get(v1Only || !fields ? 'v1' : 'v2');
+            }
+        };
+        const p = queue.then(run, run);
+        queue = p.catch(() => {});
+        return p;
+    }
+
+    const TAXON_FIELDS = 'id:!t,name:!t,preferred_common_name:!t,rank:!t,ancestor_ids:!t,default_photo:(square_url:!t,medium_url:!t,license_code:!t,attribution:!t)';
+    const COUNT_FIELDS = `(count:!t,taxon:(${TAXON_FIELDS}))`;
+    const COUNT_ONLY = '(count:!t,taxon:(id:!t))';
+
+    async function speciesCounts(query, fields = COUNT_FIELDS) {
+        const data = await ask('observations/species_counts', Object.assign({ verifiable: 'true', per_page: '100' }, query), fields);
+        return { total: data.total_results || 0, results: (data.results || []).filter(r => r && r.taxon) };
+    }
+
+    // ---------- the place ----------
+
+    let place = null;
+
+    function placeFromHash() {
+        const h = decodeURIComponent(location.hash.slice(1));
+        const m = h.match(/^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:,(.+))?$/);
+        if (!m) return null;
+        const lat = +m[1], lon = +m[2];
+        if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+        const saved = store.get('bloom-place');
+        if (saved && Math.abs(saved.lat - lat) < 1e-3 && Math.abs(saved.lon - lon) < 1e-3) return saved;
+        return { name: m[3] || `${lat.toFixed(2)}, ${lon.toFixed(2)}`, where: '', lat, lon };
+    }
+
+    // Nearby places share their sightings in the cache
+    const cellOf = p => `${(Math.round(p.lat * 20) / 20).toFixed(2)},${(Math.round(p.lon * 20) / 20).toFixed(2)}`;
+
+    // ---------- loading what's flowering ----------
+
+    let model = null;       // what's drawn
+    let loadToken = 0;
+
+    // Rough flowering shape for each family, and a color to use until a photo gives a better one
+    const FAMILY = {
+        Asteraceae: ['daisy', '#e8b923'], Fabaceae: ['spike', '#7b6bc4'], Lamiaceae: ['spike', '#9a72c0'],
+        Plantaginaceae: ['spike', '#6d72c8'], Orobanchaceae: ['spike', '#d2584a'], Scrophulariaceae: ['spike', '#e3c544'],
+        Orchidaceae: ['spike', '#c98ab8'], Polygalaceae: ['spike', '#b678c4'], Lythraceae: ['spike', '#c8559a'],
+        Ericaceae: ['bells', '#f1d9dc'], Campanulaceae: ['bells', '#7a86d6'], Caprifoliaceae: ['bells', '#f0b9c6'],
+        Grossulariaceae: ['bells', '#d9567a'], Liliaceae: ['star', '#f2a43a'], Melanthiaceae: ['star', '#f3efe2'],
+        Iridaceae: ['star', '#7d64c4'], Asparagaceae: ['star', '#6f78cf'], Themidaceae: ['umbel', '#7f74cf'],
+        Amaryllidaceae: ['umbel', '#c99ad1'], Apiaceae: ['umbel', '#f4f0de'], Polygonaceae: ['umbel', '#f2e7c8'],
+        Adoxaceae: ['umbel', '#f3efd8'], Viburnaceae: ['umbel', '#f3efd8'], Apocynaceae: ['umbel', '#d79ab0'],
+        Rhamnaceae: ['umbel', '#a9b7e8'], Hydrangeaceae: ['cup', '#f6f3e8'], Brassicaceae: ['cross', '#ecd34a'],
+        Onagraceae: ['cross', '#e48ab8'], Papaveraceae: ['poppy', '#f08a2c'], Rosaceae: ['cup', '#f6f1e6'],
+        Ranunculaceae: ['cup', '#efcd3a'], Malvaceae: ['cup', '#e48fb0'], Geraniaceae: ['cup', '#d784b4'],
+        Montiaceae: ['cup', '#f5f1e6'], Portulacaceae: ['cup', '#e47aa4'], Primulaceae: ['star', '#d9649a'],
+        Polemoniaceae: ['cup', '#8c8ad8'], Boraginaceae: ['cup', '#6f9ad8'], Hydrophyllaceae: ['cup', '#8fa2e0'],
+        Hypericaceae: ['cup', '#efc934'], Linaceae: ['cup', '#8aa3e0'], Violaceae: ['cup', '#7a5bc0'],
+        Crassulaceae: ['umbel', '#efd04a'], Saxifragaceae: ['spike', '#f4f0e2'], Caryophyllaceae: ['cup', '#f4f0e6'],
+        Solanaceae: ['cup', '#8f84cf'], Convolvulaceae: ['cup', '#f2ecf0'], Gentianaceae: ['cup', '#5e72c8'],
+        Cactaceae: ['cup', '#e66f8a'], Nymphaeaceae: ['cup', '#f6efe8'], Berberidaceae: ['umbel', '#eccb3c'],
+        Fagaceae: ['tassel', '#c9b866'], Betulaceae: ['tassel', '#b9a65a'], Salicaceae: ['tassel', '#d8d2a0'],
+        Garryaceae: ['tassel', '#c8c6a4'], Juglandaceae: ['tassel', '#b6a866'], Myricaceae: ['tassel', '#b6a866'],
+        Platanaceae: ['tassel', '#b6a866'], Ulmaceae: ['tassel', '#b29a62'], Sapindaceae: ['umbel', '#cfd27a'],
+        Santalaceae: ['tassel', '#c6c37c'], Viscaceae: ['tassel', '#c6c37c'], Araliaceae: ['umbel', '#e9e6c8'],
+        Cornaceae: ['cup', '#f4f1e4'], Oleaceae: ['umbel', '#f4f0e0'], Euphorbiaceae: ['umbel', '#c9d36a'],
+        Urticaceae: ['tassel', '#b8be8a'], Amaranthaceae: ['tassel', '#b8a878'], Juncaceae: ['tassel', '#a8986a'],
+        Typhaceae: ['tassel', '#7a5a3c'], Araceae: ['star', '#f2eedc'], Zygophyllaceae: ['cup', '#efcc3a']
+    };
+
+    // Words in a plant's name that say its color
+    const NAME_COLORS = [
+        [/\b(snow|white|silver|milk|cream|pearl)/i, '#f5f2e8'], [/\b(gold|golden|yellow|sulphur|butter|sun)/i, '#ebc12c'],
+        [/\b(scarlet|crimson|red|blood|fire)/i, '#d23f38'], [/\b(orange|copper|flame)/i, '#ec7f2a'],
+        [/\b(blue|azure|sky)/i, '#5f86d6'], [/\b(purple|violet|indigo)/i, '#7f58c0'], [/\b(pink|rose|blush)/i, '#e58aaf'],
+        [/\b(lavender|lilac)/i, '#a98ad6']
+    ];
+
+    function baseLook(t) {
+        const fam = FAMILY[t.family] || null;
+        let color = null;
+        const words = `${t.common || ''}`;
+        for (const [re, c] of NAME_COLORS) if (re.test(words)) { color = c; break; }
+        if (!color) color = fam ? fam[1] : ['#e7c2d6', '#f2ecd8', '#d6a64c', '#9fa7de'][hashOf(t.name) % 4];
+        return { shape: fam ? fam[0] : 'cup', color };
+    }
+
+    function cacheGet(key, maxAge) {
+        const c = store.get(key);
+        return c && Date.now() - c.at < maxAge ? c.value : null;
+    }
+    function cacheSet(key, value) { store.set(key, { at: Date.now(), value }); }
+
+    function tidyTaxon(t) {
+        const p = t.default_photo || null;
+        return {
+            id: t.id,
+            name: t.name,
+            common: t.preferred_common_name || '',
+            rank: t.rank,
+            ancestors: t.ancestor_ids || [],
+            photo: p && p.license_code && p.square_url ? {
+                square: p.square_url, medium: p.medium_url || p.square_url, license: p.license_code, credit: p.attribution || ''
+            } : null
+        };
+    }
+
+    // Family names for the ancestors we haven't looked up yet (kept for good)
+    async function familiesFor(taxa) {
+        const known = store.get('bloom-families') || {};   // ancestor id -> family name, or 0 when not a family
+        const unknown = new Set();
+        for (const t of taxa) {
+            if (t.ancestors.some(a => typeof known[a] === 'string')) continue;
+            // Families sit a few levels above the species; skip the top of the tree everyone shares
+            for (const a of t.ancestors.slice(4)) if (!(a in known)) unknown.add(a);
+        }
+        const ids = [...unknown];
+        for (let i = 0; i < ids.length; i += 150) {
+            const chunk = ids.slice(i, i + 150);
+            const data = await ask('taxa', { id: chunk.join(','), rank: 'family', per_page: '200' }, '(id:!t,name:!t,rank:!t)');
+            for (const id of chunk) known[id] = 0;
+            for (const r of data.results || []) if (r.rank === 'family') known[r.id] = r.name;
+        }
+        store.set('bloom-families', known);
+        for (const t of taxa) {
+            const a = t.ancestors.find(x => typeof known[x] === 'string');
+            t.family = a ? known[a] : '';
+        }
+    }
+
+    async function load(p, opts = {}) {
+        const token = ++loadToken;
+        place = p;
+        renderPlace();
+        const now = new Date();
+        const m = now.getMonth() + 1;
+        const m1 = monthAfter(m, 1);
+        const cell = cellOf(p);
+        const recentFrom = new Date(now.getTime() - RECENT_DAYS * 86400000);
+
+        // Draw what we had last time straight away
+        const saved = store.get('bloom-model-' + cell);
+        if (saved && saved.month === m && !opts.fresh) {
+            model = saved;
+            settle();
+        } else if (!opts.quiet) {
+            model = null;
+            $('count').textContent = '';
+            $('note').textContent = 'Looking through iNaturalist sightings near here…';
+            plants = [];
+        }
+        const stillMine = () => token === loadToken;
+
+        try {
+            // 1. What grows here at this time of year, from every year's sightings
+            const poolKey = `bloom-pool-${cell}-${m}`;
+            let pool = opts.fresh ? null : cacheGet(poolKey, 14 * 86400000);
+            if (!pool) {
+                for (const km of LOCAL_KM) {
+                    const r = await speciesCounts({ lat: p.lat, lng: p.lon, radius: km, taxon_id: FLOWERING_PLANTS, without_taxon_id: NOT_WILDFLOWERS, month: `${m},${m1}` });
+                    pool = { km, total: r.total, taxa: r.results.slice(0, 70).map(x => Object.assign(tidyTaxon(x.taxon), { usual: x.count })) };
+                    if (r.total >= 30 || km === LOCAL_KM[LOCAL_KM.length - 1]) break;
+                    if (!stillMine()) return;
+                }
+                cacheSet(poolKey, pool);
+            }
+            if (!stillMine()) return;
+            const km = pool.km;
+
+            // 2. What people saw in the last two weeks, and which of those they tagged as flowering
+            const recentKey = `bloom-recent-${cell}`;
+            let recent = opts.fresh ? null : cacheGet(recentKey, 3 * 3600000);
+            if (!recent || recent.km !== km) {
+                const near = { lat: p.lat, lng: p.lon, radius: km, taxon_id: FLOWERING_PLANTS, without_taxon_id: NOT_WILDFLOWERS, d1: ymd(recentFrom) };
+                const seen = await speciesCounts(near);
+                if (!stillMine()) return;
+                const tagged = seen.total ? await speciesCounts(Object.assign({ term_id: 12, term_value_id: 13 }, near), COUNT_ONLY) : { results: [] };
+                recent = {
+                    km,
+                    taxa: seen.results.slice(0, 60).map(x => Object.assign(tidyTaxon(x.taxon), { seen: x.count })),
+                    flowering: tagged.results.map(x => x.taxon.id)
+                };
+                cacheSet(recentKey, recent);
+            }
+            if (!stillMine()) return;
+
+            // Everything we'll consider, by id
+            const byId = new Map();
+            for (const t of pool.taxa) byId.set(t.id, Object.assign({ seen: 0 }, t));
+            for (const t of recent.taxa) {
+                const had = byId.get(t.id);
+                if (had) had.seen = t.seen;
+                else byId.set(t.id, Object.assign({ usual: 0 }, t));
+            }
+            const taxa = [...byId.values()];
+            await familiesFor(taxa);
+            if (!stillMine()) return;
+
+            // 3. When each of these usually flowers, from flowering tags within a few hundred km
+            const ids = taxa.map(t => t.id).sort((a, b) => a - b);
+            const phenoKey = `bloom-pheno-${cell}-${m}`;
+            let pheno = opts.fresh ? null : cacheGet(phenoKey, 14 * 86400000);
+            const missing = pheno ? ids.filter(id => !(id in pheno.all)) : ids;
+            if (!pheno || missing.length) {
+                pheno = pheno || { all: {}, now: {}, next: {}, buds: {} };
+                const region = { lat: p.lat, lng: p.lon, radius: REGION_KM, term_id: 12 };
+                for (let i = 0; i < missing.length; i += 90) {
+                    const chunk = missing.slice(i, i + 90).join(',');
+                    const tally = async (extra) => {
+                        const out = {};
+                        const r = await speciesCounts(Object.assign({ taxon_id: chunk }, region, extra), COUNT_ONLY);
+                        for (const x of r.results) out[x.taxon.id] = x.count;
+                        return out;
+                    };
+                    const all = await tally({ term_value_id: 13 });
+                    if (!stillMine()) return;
+                    const nowC = await tally({ term_value_id: 13, month: m });
+                    const nextC = await tally({ term_value_id: 13, month: m1 });
+                    const buds = await tally({ term_value_id: 15, month: m });
+                    for (const id of missing.slice(i, i + 90)) {
+                        pheno.all[id] = all[id] || 0;
+                        pheno.now[id] = nowC[id] || 0;
+                        pheno.next[id] = nextC[id] || 0;
+                        pheno.buds[id] = buds[id] || 0;
+                    }
+                }
+                cacheSet(phenoKey, pheno);
+            }
+            if (!stillMine()) return;
+
+            model = classify(taxa, pheno, recent, pool, now);
+            model.month = m;
+            model.km = km;
+            model.season = (saved && saved.season && saved.month === m) ? saved.season : null;
+            model.visitors = (saved && saved.month === m && saved.visitors) || [];
+            store.set('bloom-model-' + cell, model);
+            settle();
+
+            // 4. Less urgent: the year's bloom here, and the pollinators that visit
+            const seasonKey = `bloom-season-${cell}`;
+            let season = cacheGet(seasonKey, 30 * 86400000);
+            if (!season) {
+                const data = await ask('observations/histogram', { lat: p.lat, lng: p.lon, radius: Math.max(km, 50), taxon_id: FLOWERING_PLANTS, term_id: 12, term_value_id: 13, interval: 'month_of_year', verifiable: 'true' });
+                const months = (data.results && data.results.month_of_year) || {};
+                season = Array.from({ length: 12 }, (_, i) => months[i + 1] || 0);
+                cacheSet(seasonKey, season);
+            }
+            if (!stillMine()) return;
+            model.season = season;
+
+            const visitKey = `bloom-visitors-${cell}-${m}`;
+            let visitors = cacheGet(visitKey, 14 * 86400000);
+            if (!visitors) {
+                const r = await speciesCounts({ lat: p.lat, lng: p.lon, radius: Math.max(km, 50), taxon_id: POLLINATORS, month: m, per_page: '40' },
+                    '(count:!t,taxon:(id:!t,name:!t,preferred_common_name:!t,ancestor_ids:!t))');
+                visitors = r.results.filter(x => x.count >= 2).map(x => ({
+                    id: x.taxon.id, name: x.taxon.name, common: x.taxon.preferred_common_name || '', count: x.count,
+                    kind: (x.taxon.ancestor_ids || []).includes(6313) ? 'hummingbird' : (x.taxon.ancestor_ids || []).includes(630955) ? 'bee' : 'butterfly'
+                }));
+                cacheSet(visitKey, visitors);
+            }
+            if (!stillMine()) return;
+            model.visitors = visitors;
+            store.set('bloom-model-' + cell, model);
+            settle(true);
+        } catch (err) {
+            if (!stillMine()) return;
+            if (model) {
+                $('note').textContent = describe(model) + ' Couldn’t reach iNaturalist just now, so this is from the last time it loaded.';
+            } else {
+                $('count').textContent = '';
+                $('note').textContent = 'Couldn’t reach iNaturalist just now. It loads when you’re back online.';
+            }
+        }
+    }
+
+    // Sort each plant into in flower (seen lately or usual for now), coming soon, or resting
+    function classify(taxa, pheno, recent, pool, now) {
+        const tagged = new Set(recent.flowering);
+        const day = now.getDate();
+        const daysIn = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        const lean = Math.max(0, day / daysIn - 0.5) * 1.2; // late in the month, lean toward next month
+        const out = [];
+        for (const t of taxa) {
+            const all = pheno.all[t.id] || 0;
+            const fNow = (pheno.now[t.id] || 0) * (1 - lean) + (pheno.next[t.id] || 0) * lean;
+            const shareNow = all ? fNow / all : 0;
+            const shareNext = all ? (pheno.next[t.id] || 0) / all : 0;
+            const buds = pheno.buds[t.id] || 0;
+            const usualNow = (fNow >= 1.6 && shareNow >= 0.06) || (all <= 10 && fNow >= 0.8 && shareNow >= 0.15);
+            const confirmed = tagged.has(t.id);
+            let state;
+            if (t.seen && (confirmed || usualNow)) state = 'flower';
+            else if (!t.seen && usualNow && t.usual >= 2) state = 'usual';
+            else if ((pheno.next[t.id] || 0) >= 2 && shareNext >= 0.08 && shareNext > shareNow) state = 'soon';
+            else if (buds >= 2 && !usualNow) state = 'soon';
+            else state = 'rest';
+            // Peak flowering share, used for how lush to draw it
+            out.push({
+                id: t.id, name: t.name, common: t.common, family: t.family || '', photo: t.photo,
+                seen: t.seen || 0, usual: t.usual || 0, confirmed, state,
+                strength: clamp(shareNow * 4, 0.3, 1), budding: buds
+            });
+        }
+        const rank = { flower: 0, usual: 1, soon: 2, rest: 3 };
+        out.sort((a, b) => rank[a.state] - rank[b.state] || (b.seen - a.seen) || (b.usual - a.usual));
+        return { taxa: out, placeName: place.name, total: pool.total, lat: place.lat, lon: place.lon };
+    }
+
+    const label = t => t.common || t.name;
+    const byState = (s) => model ? model.taxa.filter(t => t.state === s) : [];
+
+    function describe(md) {
+        const seen = md.taxa.filter(t => t.state === 'flower');
+        const usual = md.taxa.filter(t => t.state === 'usual');
+        const soon = md.taxa.filter(t => t.state === 'soon');
+        const names = arr => arr.slice(0, 2).map(t => label(t).toLowerCase());
+        const parts = [];
+        if (seen.length) {
+            const more = seen.length > 2 ? [`${seen.length - 2} more`] : [];
+            parts.push(`${upper(list(names(seen).concat(more)))} ${seen.length === 1 && !more.length ? 'was' : 'were'} seen in flower in the last two weeks.`);
+            if (usual.length) parts.push(`${upper(list(names(usual)))} usually ${usual.length === 1 ? 'blooms' : 'bloom'} now too.`);
+        } else if (usual.length) {
+            parts.push(`No one has posted a flower here in the last two weeks, but ${list(names(usual))} usually ${usual.length === 1 ? 'blooms' : 'bloom'} now.`);
+        } else if (md.taxa.length) {
+            parts.push('Nothing is flowering here right now.');
+        } else {
+            parts.push('No one has posted plants near here yet.');
+        }
+        if (soon.length) parts.push(`${upper(list(names(soon)))} ${soon.length === 1 ? 'comes' : 'come'} next.`);
+        const s = md.season;
+        if (s && s.some(v => v > 0)) {
+            const peak = s.indexOf(Math.max(...s));
+            const m = new Date().getMonth();
+            if (peak !== m && parts.length < 3) parts.push(`Bloom here peaks in ${MONTHS[peak]}.`);
+        }
+        return parts.join(' ');
+    }
+
+    function renderPlace() {
+        $('placeBtn').textContent = place ? place.name : 'Bloom';
+        document.title = place ? `Bloom · ${place.name}` : 'Bloom';
+    }
+
+    function renderText() {
+        if (!model) return;
+        const n = byState('flower').length + byState('usual').length;
+        $('count').innerHTML = '';
+        const unit = document.createElement('small');
+        unit.textContent = 'in flower';
+        $('count').append(document.createTextNode(String(n)), unit);
+        $('note').textContent = describe(model);
+    }
+
+    function settle(quietly) {
+        renderText();
+        if (!quietly) buildMeadow();
+        else { for (const p of plants) p.look = lookOf(p.t); }
+        sampleColors();
+        if ($('details').classList.contains('open')) fillDetails();
+        kick();
+    }
+
+    // ---------- colors from photos ----------
+
+    // A flower's color, from its photo on iNaturalist (only openly licensed photos)
+    const colors = store.get('bloom-colors') || {};
+
+    function lookOf(t) {
+        const base = baseLook(t);
+        if (colors[t.id]) base.color = colors[t.id];
+        base.rgb = hex(base.color);
+        return base;
+    }
+
+    let sampling = false;
+    async function sampleColors() {
+        if (sampling || !model) return;
+        sampling = true;
+        const todo = model.taxa.filter(t => t.state !== 'rest' && t.photo && !(t.id in colors) && /inaturalist-open-data/.test(t.photo.square)).slice(0, 40);
+        for (const t of todo) {
+            const c = await colorFromPhoto(t.photo.square).catch(() => null);
+            colors[t.id] = c || 0;
+            if (c) {
+                for (const p of plants) if (p.t.id === t.id) p.look = lookOf(t);
+                kick();
+            }
+        }
+        store.set('bloom-colors', colors);
+        sampling = false;
+    }
+
+    function colorFromPhoto(url) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                try {
+                    const s = 28;
+                    const c = document.createElement('canvas');
+                    c.width = c.height = s;
+                    const g = c.getContext('2d');
+                    g.drawImage(img, 0, 0, s, s);
+                    const px = g.getImageData(0, 0, s, s).data;
+                    const bins = Array.from({ length: 24 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+                    let whites = 0, total = 0, wr = 0, wg = 0, wb = 0;
+                    for (let i = 0; i < px.length; i += 4) {
+                        const r = px[i] / 255, gg = px[i + 1] / 255, b = px[i + 2] / 255;
+                        const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+                        const l = (mx + mn) / 2;
+                        const sat = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * l - 1));
+                        let h = 0;
+                        if (mx !== mn) {
+                            if (mx === r) h = ((gg - b) / (mx - mn)) % 6;
+                            else if (mx === gg) h = (b - r) / (mx - mn) + 2;
+                            else h = (r - gg) / (mx - mn) + 4;
+                            h = (h * 60 + 360) % 360;
+                        }
+                        // Center pixels count more: that's usually where the flower is
+                        const x = (i / 4) % s, y = Math.floor(i / 4 / s);
+                        const wgt = 1.6 - Math.hypot(x - s / 2, y - s / 2) / s;
+                        total += wgt;
+                        if (l > 0.8 && sat < 0.3) { whites += wgt; wr += px[i] * wgt; wg += px[i + 1] * wgt; wb += px[i + 2] * wgt; continue; }
+                        if (sat < 0.35 || l < 0.22 || l > 0.88) continue;
+                        if (h > 62 && h < 170) continue; // leaves
+                        if (h > 18 && h < 45 && l < 0.45) continue; // bark and soil
+                        const bin = bins[Math.floor(h / 15) % 24];
+                        const w = wgt * sat;
+                        bin.w += w; bin.r += px[i] * w; bin.g += px[i + 1] * w; bin.b += px[i + 2] * w;
+                    }
+                    const best = bins.reduce((a, b) => b.w > a.w ? b : a);
+                    if (best.w > total * 0.05) {
+                        let col = [best.r / best.w, best.g / best.w, best.b / best.w];
+                        resolve(toHex(col));
+                    } else if (whites > total * 0.1) {
+                        resolve(toHex(mix([wr / whites, wg / whites, wb / whites], [247, 244, 234], 0.4)));
+                    } else resolve(null);
+                } catch (e) { reject(e); }
+            };
+            img.onerror = reject;
+            img.src = url;
+        });
+    }
+
+    // ---------- the meadow ----------
+
+    let W = 0, H = 0, dpr = 1;
+    let plants = [];
+    let grownAt = 0;
+    let groundY = 0;
+
+    function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth;
+        H = window.innerHeight;
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        groundY = H * 0.64;
+        if (model) buildMeadow(true);
+        kick();
+    }
+
+    // Plants placed along three rows, back to front; the same place always lays out the same way
+    function buildMeadow(keepGrowth) {
+        if (!model) { plants = []; return; }
+        const rand = seeded(hashOf(cellOf(model)));
+        const pick = [];
+        const states = { flower: [], usual: [], soon: [], rest: [] };
+        for (const t of model.taxa) states[t.state].push(t);
+        const restCap = Math.max(6, 22 - states.flower.length - states.usual.length);
+        for (const t of states.flower) pick.push([t, 2 + Math.min(5, Math.round(Math.sqrt(t.seen) * 1.4))]);
+        for (const t of states.usual.slice(0, 18)) pick.push([t, 1 + Math.min(3, Math.round(Math.sqrt(t.usual)))]);
+        for (const t of states.soon.slice(0, 14)) pick.push([t, 1 + Math.min(2, Math.round(Math.sqrt(t.usual) / 2))]);
+        for (const t of states.rest.slice(0, restCap)) pick.push([t, 1 + (t.usual > 6 ? 1 : 0)]);
+
+        const many = W < 520 ? 70 : Math.min(220, Math.round(W / 6));
+        let stems = [];
+        const spread = clamp(W / 480, 1, 2.6); // wider screens get a fuller meadow
+        for (const [t, n] of pick) for (let i = 0, k = t.state === 'rest' ? n : Math.round(n * spread); i < k; i++) stems.push(t);
+        if (stems.length > many) {
+            // Keep every kind, trim the extras
+            const seen = new Set();
+            const first = [], extra = [];
+            for (const t of stems) (seen.has(t.id) ? extra : first).push(t), seen.add(t.id);
+            stems = first.concat(extra).slice(0, many);
+        }
+        // Shuffle so kinds mix, a little clumped like real meadows
+        stems = stems.map((t, i) => ({ t, k: (hashOf(t.name) % 1000) / 1000 * 0.6 + rand() * 0.4 })).sort((a, b) => a.k - b.k).map(x => x.t);
+
+        const out = [];
+        stems.forEach((t, i) => {
+            const row = rand() < 0.3 ? 0 : rand() < 0.55 ? 1 : 2; // 0 back, 2 front
+            const depth = [0.55, 0.78, 1][row];
+            const look = lookOf(t);
+            const tall = { spike: 1.15, tassel: 1.1, umbel: 1, bells: 0.95, daisy: 0.95, star: 0.85, cup: 0.75, cross: 0.8, poppy: 0.8 }[look.shape] || 0.9;
+            out.push({
+                t, look, row, depth,
+                x: clamp((i + 0.5) / stems.length * W + (rand() - 0.5) * (W / stems.length) * 1.6, 10, W - 10),
+                base: groundY + (H - groundY) * [0.12, 0.42, 0.8][row] + (rand() - 0.5) * (H - groundY) * 0.12,
+                height: Math.min(H * 0.3, 260) * depth * tall * (0.65 + rand() * 0.55),
+                lean: (rand() - 0.5) * 0.25,
+                phase: rand() * Math.PI * 2,
+                heads: 1 + Math.floor(rand() * (t.state === 'flower' ? 3 : 2)),
+                seed: rand(),
+                delay: rand() * 0.6
+            });
+        });
+        out.sort((a, b) => a.row - b.row || a.base - b.base);
+        plants = out;
+        if (!keepGrowth) grownAt = performance.now();
+    }
+
+    // The sun, for the color of the sky (same as the Tide app)
+    function sunAltitude(ms, lat, lng) {
+        const rad = Math.PI / 180;
+        const d = ms / 86400000 - 10957.5;
+        const g = (357.529 + 0.98560028 * d) * rad;
+        const q = 280.459 + 0.98564736 * d;
+        const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * rad;
+        const e = (23.439 - 0.00000036 * d) * rad;
+        const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+        const dec = Math.asin(Math.sin(e) * Math.sin(L));
+        const gmst = (18.697374558 + 24.06570982441908 * d) % 24;
+        const ha = (gmst * 15 + lng) * rad - ra;
+        return Math.asin(Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(ha)) / rad;
+    }
+
+    const C = {
+        skyTopDay: hex('#cdd8dc'), skyLowDay: hex('#f3efe2'),
+        skyTopNight: hex('#121826'), skyLowNight: hex('#2a3348'),
+        dusk: hex('#e8b48a'),
+        hillFar: hex('#b7bfae'), hillNear: hex('#97a283'),
+        grassLush: hex('#7f9a5a'), grassDry: hex('#b8a77c'), grassDeep: hex('#55703c'), soilDry: hex('#8f7f5c'),
+        night: hex('#1c2333')
+    };
+
+    const stars = Array.from({ length: 80 }, (_, i) => {
+        const r = n => { const x = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); };
+        return { x: r(1), y: r(2), s: 0.4 + r(3) * 1.1, p: r(4) * 6.28 };
+    });
+
+    let sun = { at: 0, alt: 20 };
+    let lushness = 0.5; // how green the meadow is: from the share of the year's bloom happening now
+
+    function seasonGreen() {
+        const s = model && model.season;
+        if (!s || !s.some(v => v > 0)) {
+            // No local record: guess from the month and the hemisphere
+            const m = new Date().getMonth();
+            const north = !model || model.lat >= 0;
+            const k = Math.cos(((m - (north ? 4.5 : 10.5)) / 12) * Math.PI * 2);
+            return clamp(0.55 + k * 0.4, 0.3, 1);
+        }
+        const m = new Date().getMonth();
+        const peak = Math.max(...s);
+        const near = (s[m] * 2 + s[(m + 1) % 12] + s[(m + 11) % 12]) / 4;
+        return clamp(near / peak * 1.4, 0.3, 1);
+    }
+
+    function hillLine(x, k, amp, base) {
+        return base - amp * (0.55 * Math.sin(x / W * (2.3 + k) + k * 1.9) + 0.3 * Math.sin(x / W * (5.1 + k * 2) + k) + 0.15 * Math.sin(x / W * 11 + k * 3));
+    }
+
+    let lastFrame = 0, running = false;
+    let visitor = null;
+
+    function frame(ms) {
+        // About 30 frames a second is plenty for swaying grass
+        if (ms - lastFrame < 30) { if (running) requestAnimationFrame(frame); return; }
+        lastFrame = ms;
+        const t = Date.now();
+        const time = ms / 1000;
+        const lat = place ? place.lat : DEFAULT_PLACE.lat, lon = place ? place.lon : DEFAULT_PLACE.lon;
+        if (t - sun.at > 60000) {
+            sun = { at: t, alt: sunAltitude(t, lat, lon) };
+            lushness = seasonGreen();
+            const dark = sun.alt < -4;
+            document.body.classList.toggle('night', dark);
+            document.querySelector('meta[name="theme-color"]').content = toHex(mix(C.skyTopNight, C.skyTopDay, smooth(-9, 5, sun.alt)));
+        }
+        const day = smooth(-9, 5, sun.alt);
+        const dusk = Math.exp(-Math.pow((sun.alt + 2) / 6, 2)) * 0.55;
+        const dim = c => mix(mix(C.night, c, 0.25 + 0.75 * day), C.dusk, dusk * 0.15);
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Sky
+        const skyTop = mix(C.skyTopNight, C.skyTopDay, day);
+        const skyLow = mix(mix(C.skyLowNight, C.skyLowDay, day), C.dusk, dusk);
+        const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+        sky.addColorStop(0, rgb(skyTop));
+        sky.addColorStop(1, rgb(skyLow));
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        if (day < 0.5) {
+            const a = (1 - day * 2) * 0.8;
+            ctx.fillStyle = '#f7f3e9';
+            for (const s of stars) {
+                const y = s.y * groundY * 0.85;
+                ctx.globalAlpha = a * (0.35 + 0.35 * Math.sin(time * 0.6 + s.p));
+                ctx.fillRect(s.x * W, y, s.s, s.s);
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        // Hills, far then near, greener in the growing season
+        const green = lushness;
+        const far = dim(mix(mix(C.hillFar, hex('#c4b99c'), 1 - green), skyLow, 0.35));
+        const near = dim(mix(C.hillNear, hex('#a99a74'), (1 - green) * 0.8));
+        for (const [k, col, amp, base] of [[0, far, H * 0.05, groundY - H * 0.06], [1, near, H * 0.035, groundY - H * 0.015]]) {
+            ctx.fillStyle = rgb(col);
+            ctx.beginPath();
+            ctx.moveTo(0, H);
+            for (let x = 0; x <= W; x += 8) ctx.lineTo(x, hillLine(x, k, amp, base));
+            ctx.lineTo(W, hillLine(W, k, amp, base));
+            ctx.lineTo(W, H);
+            ctx.fill();
+        }
+
+        // Meadow ground
+        const grass = dim(mix(C.grassDry, C.grassLush, green));
+        const deep = dim(mix(C.soilDry, C.grassDeep, green));
+        const gg = ctx.createLinearGradient(0, groundY, 0, H);
+        gg.addColorStop(0, rgb(grass));
+        gg.addColorStop(1, rgb(deep));
+        ctx.fillStyle = gg;
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        for (let x = 0; x <= W; x += 8) ctx.lineTo(x, groundY + Math.sin(x / W * 4 + 1) * 4);
+        ctx.lineTo(W, groundY + Math.sin(4 + 1) * 4);
+        ctx.lineTo(W, H);
+        ctx.fill();
+
+        // A haze of grass blades
+        const wind = reduceMotion ? 0 : Math.sin(time * 0.5) * 0.6 + Math.sin(time * 0.23 + 1) * 0.4;
+        ctx.strokeStyle = rgb(dim(mix(grass, deep, 0.4)), 0.55);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        const blades = Math.min(260, Math.round(W / 3));
+        for (let i = 0; i < blades; i++) {
+            const r = (Math.sin(i * 91.7) * 43758.5) % 1;
+            const x = (i / blades) * W + r * 6;
+            const y = groundY + 6 + Math.abs(r) * (H - groundY);
+            const h = (6 + Math.abs(r) * 16) * (0.5 + (y - groundY) / (H - groundY));
+            ctx.moveTo(x, y);
+            ctx.quadraticCurveTo(x + wind * 2, y - h * 0.6, x + wind * h * 0.25 + r * 3, y - h);
+        }
+        ctx.stroke();
+
+        // The plants
+        const grow = reduceMotion ? 1 : clamp((performance.now() - grownAt) / 2600, 0, 1);
+        for (const p of plants) drawPlant(p, time, wind, grow, day, dim);
+
+        if (visitor) drawVisitor(time, day, dim);
+
+        const moving = !reduceMotion || grow < 1 || visitor;
+        if (moving && document.visibilityState === 'visible') requestAnimationFrame(frame);
+        else running = false;
+    }
+
+    function kick() {
+        if (running) return;
+        running = true;
+        lastFrame = 0;
+        requestAnimationFrame(frame);
+    }
+
+    // Where a plant's flower sits right now, for taps and visitors
+    function tipOf(p, time, wind) {
+        const sway = reduceMotion ? 0 : (Math.sin(time * 0.9 + p.phase) * 0.05 + wind * 0.05) * p.depth;
+        const h = p.height * p.grownTo;
+        const ang = p.lean + sway;
+        const x = p.x + Math.sin(ang) * h;
+        const nudge = x < 14 ? 14 - x : x > W - 14 ? W - 14 - x : 0;
+        return { x: x + nudge, y: p.base - Math.cos(ang) * h, ang, h };
+    }
+
+    function drawPlant(p, time, wind, grow, day, dim) {
+        const g = ctx;
+        const k = clamp((grow - p.delay * 0.5) / 0.6, 0, 1);
+        p.grownTo = 0.08 + 0.92 * (1 - Math.pow(1 - k, 3));
+        if (k <= 0) return;
+        const { x: tx, y: ty, ang, h } = tipOf(p, time, wind);
+        p.tip = { x: tx, y: ty };
+        const state = p.t.state;
+        const resting = state === 'rest';
+        const dry = resting && lushness < 0.45;
+        const stemCol = dim(dry ? hex('#9c8a62') : mix(hex('#5f7f44'), hex('#8c9a5c'), p.seed * 0.5));
+        const lw = Math.max(1, 1.8 * p.depth);
+
+        // Stem: a gentle curve from the ground to the flower
+        g.strokeStyle = rgb(stemCol);
+        g.lineWidth = lw;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(p.x, p.base);
+        const cx = p.x + Math.sin(ang * 0.4) * h * 0.5, cy = p.base - h * 0.55;
+        g.quadraticCurveTo(cx, cy, tx, ty);
+        g.stroke();
+
+        // A pair of leaves low on the stem
+        if (!dry) {
+            g.fillStyle = rgb(dim(mix(stemCol, hex('#3f5a2e'), 0.25)));
+            for (const side of [-1, 1]) {
+                const lx = p.x + Math.sin(ang * 0.3) * h * 0.2, ly = p.base - h * (side < 0 ? 0.22 : 0.34);
+                g.save();
+                g.translate(lx, ly);
+                g.rotate(side * 0.9 + ang * 0.4);
+                g.beginPath();
+                g.ellipse(side * 7 * p.depth, 0, 8 * p.depth, 2.4 * p.depth, 0, 0, Math.PI * 2);
+                g.fill();
+                g.restore();
+            }
+        }
+
+        const open = smooth(0.55, 1, k);
+        const s = 9.5 * p.depth * (0.8 + p.seed * 0.4);
+        const col = p.look.rgb;
+        if (state === 'flower' || state === 'usual') {
+            const a = state === 'flower' ? 1 : 0.5;
+            bloom(p, tx, ty, ang, s * (state === 'flower' ? 1 : 0.85), dim(col), a * open, time);
+        } else if (state === 'soon') {
+            bud(tx, ty, ang, s, dim(mix(col, hex('#6f8a4a'), 0.45)), open);
+        } else if (dry) {
+            // Last year's seed heads
+            g.fillStyle = rgb(dim(hex('#7d6a48')), 0.85);
+            g.beginPath();
+            g.ellipse(tx, ty, s * 0.45, s * 0.6, ang, 0, Math.PI * 2);
+            g.fill();
+        }
+    }
+
+    function bud(x, y, ang, s, col, open) {
+        const g = ctx;
+        g.save();
+        g.translate(x, y);
+        g.rotate(ang);
+        g.globalAlpha = 0.95 * open;
+        g.fillStyle = rgb(col);
+        g.beginPath();
+        g.moveTo(0, -s * 1.1);
+        g.quadraticCurveTo(s * 0.55, -s * 0.2, 0, s * 0.15);
+        g.quadraticCurveTo(-s * 0.55, -s * 0.2, 0, -s * 1.1);
+        g.fill();
+        g.restore();
+        g.globalAlpha = 1;
+    }
+
+    function petals(n, len, wid, col, alpha, spin = 0) {
+        const g = ctx;
+        g.fillStyle = rgb(col, alpha);
+        for (let i = 0; i < n; i++) {
+            const a = spin + (i / n) * Math.PI * 2;
+            g.beginPath();
+            g.ellipse(Math.cos(a) * len * 0.55, Math.sin(a) * len * 0.55, len * 0.55, wid, a, 0, Math.PI * 2);
+            g.fill();
+        }
+    }
+
+    function bloom(p, x, y, ang, s, col, alpha, time) {
+        const g = ctx;
+        const shape = p.look.shape;
+        const light = mix(col, [255, 252, 240], 0.35);
+        const deep = mix(col, [60, 40, 30], 0.35);
+        g.save();
+        g.translate(x, y);
+        if (shape === 'daisy' || shape === 'cup' || shape === 'cross' || shape === 'star' || shape === 'poppy') {
+            // Flowers face up and out a little
+            g.rotate(ang * 0.5);
+            g.scale(1, 0.72);
+            const n = { daisy: 13, cup: 5, cross: 4, star: 6, poppy: 4 }[shape];
+            const len = s * { daisy: 1.25, cup: 1, cross: 0.95, star: 1.15, poppy: 1.25 }[shape];
+            const wid = s * { daisy: 0.22, cup: 0.5, cross: 0.42, star: 0.26, poppy: 0.62 }[shape];
+            petals(n, len, wid, col, alpha, p.seed * 2);
+            if (shape !== 'daisy') petals(n, len * 0.55, wid * 0.55, light, alpha * 0.35, p.seed * 2);
+            g.fillStyle = rgb(shape === 'daisy' ? mix(hex('#c58d1e'), deep, 0.3) : mix(hex('#e9c84a'), col, 0.4), alpha);
+            g.beginPath();
+            g.arc(0, 0, s * (shape === 'daisy' ? 0.42 : 0.26), 0, Math.PI * 2);
+            g.fill();
+        } else if (shape === 'spike') {
+            // Many small flowers up the top of the stem, smaller toward the tip
+            g.rotate(ang);
+            const n = 7;
+            for (let i = 0; i < n; i++) {
+                const yy = -i * s * 0.62 + s * 1.6;
+                const r = s * (0.55 - i * 0.045);
+                g.fillStyle = rgb(i % 2 ? col : mix(col, light, 0.25), alpha);
+                for (const side of [-1, 1]) {
+                    g.beginPath();
+                    g.ellipse(side * r * 0.7, yy, r * 0.75, r * 0.55, side * 0.5, 0, Math.PI * 2);
+                    g.fill();
+                }
+            }
+        } else if (shape === 'umbel') {
+            g.rotate(ang * 0.6);
+            g.strokeStyle = rgb(mix(col, hex('#6f8a4a'), 0.5), alpha * 0.8);
+            g.lineWidth = 0.8;
+            const rays = 7;
+            for (let i = 0; i < rays; i++) {
+                const a = -Math.PI / 2 + (i / (rays - 1) - 0.5) * 1.9;
+                const ex = Math.cos(a) * s * 1.5, ey = Math.sin(a) * s * 1.1;
+                g.beginPath(); g.moveTo(0, s * 0.5); g.lineTo(ex, ey); g.stroke();
+                g.fillStyle = rgb(i % 2 ? col : light, alpha);
+                for (let j = 0; j < 5; j++) {
+                    g.beginPath();
+                    g.arc(ex + Math.cos(j * 1.3) * s * 0.28, ey + Math.sin(j * 1.3) * s * 0.18, s * 0.18, 0, Math.PI * 2);
+                    g.fill();
+                }
+            }
+        } else if (shape === 'bells') {
+            // A nodding tip with little hanging urns
+            g.rotate(ang);
+            g.strokeStyle = rgb(hex('#6c6a3e'), alpha);
+            g.lineWidth = 0.9;
+            const n = 4;
+            for (let i = 0; i < n; i++) {
+                const bx = (i - (n - 1) / 2) * s * 0.75, by = -s * 0.2 + Math.abs(i - 1.5) * s * 0.25;
+                g.beginPath(); g.moveTo(0, -s * 0.6); g.quadraticCurveTo(bx * 0.6, -s * 0.7, bx, by); g.stroke();
+                g.fillStyle = rgb(i % 2 ? col : mix(col, light, 0.3), alpha);
+                g.beginPath();
+                g.ellipse(bx, by + s * 0.45, s * 0.32, s * 0.45, 0, 0, Math.PI * 2);
+                g.fill();
+                g.fillStyle = rgb(deep, alpha * 0.6);
+                g.beginPath();
+                g.arc(bx, by + s * 0.88, s * 0.1, 0, Math.PI * 2);
+                g.fill();
+            }
+        } else if (shape === 'tassel') {
+            // Catkins hanging from the tip
+            g.rotate(ang);
+            for (let i = 0; i < 3; i++) {
+                const bx = (i - 1) * s * 0.6;
+                const sway = reduceMotion ? 0 : Math.sin(time * 1.3 + i + p.phase) * 0.12;
+                g.save();
+                g.translate(bx, 0);
+                g.rotate(sway);
+                g.fillStyle = rgb(i % 2 ? col : mix(col, deep, 0.2), alpha);
+                for (let j = 0; j < 6; j++) {
+                    g.beginPath();
+                    g.arc(0, j * s * 0.32, s * (0.26 - j * 0.02), 0, Math.PI * 2);
+                    g.fill();
+                }
+                g.restore();
+            }
+        }
+        g.restore();
+    }
+
+    // ---------- visitors: now and then a butterfly, bee or hummingbird seen near here this month ----------
+
+    const often = params.get('visit') === 'any';
+    let visitTimer = null;
+
+    function scheduleVisitor(first) {
+        clearTimeout(visitTimer);
+        const wait = often ? 3000 + Math.random() * 3000 : first ? 18000 + Math.random() * 20000 : 70000 + Math.random() * 120000;
+        visitTimer = setTimeout(startVisitor, wait);
+    }
+
+    const BUTTERFLY_COLORS = [
+        [/swallowtail|sulphur|yellow/i, '#efcf45'], [/white|cabbage/i, '#f4f1e6'], [/blue|azure/i, '#7f9ee0'],
+        [/copper|orange|fritillary|lady|checkerspot|monarch|crescent/i, '#e2832e'], [/admiral|mourning|cloak|tortoiseshell/i, '#4b3a30'],
+        [/hairstreak|elfin|skipper|duskywing/i, '#9a7b52']
+    ];
+
+    function startVisitor() {
+        scheduleVisitor(false);
+        if (!model || visitor || document.visibilityState !== 'visible') return;
+        if (sun.alt < 2 && !often) return; // pollinators keep daytime hours
+        const list = (model.visitors || []);
+        if (!list.length) return;
+        const total = list.reduce((a, v) => a + Math.sqrt(v.count), 0);
+        let r = Math.random() * total, v = list[0];
+        for (const x of list) { r -= Math.sqrt(x.count); if (r <= 0) { v = x; break; } }
+        let color = v.kind === 'bee' ? '#d29a2a' : v.kind === 'hummingbird' ? '#5f8a5a' : '#c9a07a';
+        if (v.kind === 'butterfly') for (const [re, c] of BUTTERFLY_COLORS) if (re.test(v.common || v.name)) { color = c; break; }
+        const flowers = plants.filter(p => (p.t.state === 'flower' || p.t.state === 'usual') && p.tip);
+        const fromLeft = Math.random() < 0.5;
+        visitor = {
+            v, color: hex(color), born: performance.now(),
+            x: fromLeft ? -30 : W + 30, y: groundY - H * (0.05 + Math.random() * 0.2),
+            target: flowers.length ? flowers[Math.floor(Math.random() * flowers.length)] : null,
+            exit: fromLeft ? W + 40 : -40, phase: 'in', hold: 0, dir: fromLeft ? 1 : -1, wob: Math.random() * 6
+        };
+        kick();
+    }
+
+    function drawVisitor(time, day, dim) {
+        const vi = visitor;
+        const g = ctx;
+        const speed = vi.v.kind === 'hummingbird' ? 3.2 : vi.v.kind === 'bee' ? 1.8 : 1.3;
+        let tx, ty;
+        if (vi.phase === 'in' && vi.target && vi.target.tip) {
+            tx = vi.target.tip.x; ty = vi.target.tip.y - 10;
+            if (Math.hypot(tx - vi.x, ty - vi.y) < 6) { vi.phase = 'sip'; vi.hold = time + 2.5 + Math.random() * 2; }
+        } else if (vi.phase === 'sip') {
+            tx = vi.target.tip.x; ty = vi.target.tip.y - 10;
+            if (time > vi.hold) vi.phase = 'out';
+        } else {
+            vi.phase = 'out';
+            tx = vi.exit; ty = groundY - H * 0.25;
+        }
+        const dx = tx - vi.x, dy = ty - vi.y, d = Math.hypot(dx, dy) || 1;
+        const wander = vi.v.kind === 'butterfly' ? Math.sin(time * 3 + vi.wob) * 1.4 : Math.sin(time * 6 + vi.wob) * 0.5;
+        vi.x += dx / d * Math.min(speed, d) ;
+        vi.y += dy / d * Math.min(speed, d) + wander;
+        if (Math.abs(dx) > 1) vi.dir = dx > 0 ? 1 : -1;
+        if (vi.phase === 'out' && Math.abs(vi.x - vi.exit) < 4) { visitor = null; return; }
+
+        const col = dim(vi.color);
+        g.save();
+        g.translate(vi.x, vi.y);
+        g.scale(vi.dir, 1);
+        if (vi.v.kind === 'butterfly') {
+            const flap = Math.abs(Math.sin(time * 9 + vi.wob));
+            g.fillStyle = rgb(col, 0.95);
+            for (const side of [-1, 1]) {
+                g.save();
+                g.scale(1, side);
+                g.beginPath();
+                g.ellipse(-1, -5 * (0.3 + 0.7 * flap), 6, 4.5 * (0.3 + 0.7 * flap), -0.4, 0, Math.PI * 2);
+                g.fill();
+                g.beginPath();
+                g.ellipse(-4, -2.5 * (0.3 + 0.7 * flap), 3.8, 3 * (0.3 + 0.7 * flap), 0.5, 0, Math.PI * 2);
+                g.fill();
+                g.restore();
+            }
+            g.fillStyle = rgb(dim(hex('#3a2f26')));
+            g.fillRect(-5, -0.8, 9, 1.6);
+        } else if (vi.v.kind === 'bee') {
+            g.fillStyle = rgb(dim(hex('#f4f1e6')), 0.6);
+            const flap = Math.sin(time * 40) * 0.5 + 0.5;
+            g.beginPath(); g.ellipse(0, -3.5, 3, 2 * flap + 0.5, -0.3, 0, Math.PI * 2); g.fill();
+            g.fillStyle = rgb(col);
+            g.beginPath(); g.ellipse(0, 0, 4.2, 2.8, 0, 0, Math.PI * 2); g.fill();
+            g.fillStyle = rgb(dim(hex('#2d241c')));
+            g.fillRect(-1.6, -2.6, 1.2, 5.2); g.fillRect(1, -2.4, 1.1, 4.8);
+            g.beginPath(); g.arc(4.6, -0.3, 1.6, 0, Math.PI * 2); g.fill();
+        } else {
+            // Hummingbird: body, long bill, a blur of wings
+            g.fillStyle = rgb(col);
+            g.beginPath(); g.ellipse(0, 0, 6, 2.6, -0.2, 0, Math.PI * 2); g.fill();
+            g.beginPath(); g.arc(5.5, -1.6, 2.1, 0, Math.PI * 2); g.fill();
+            g.strokeStyle = rgb(dim(hex('#2d241c'))); g.lineWidth = 0.8;
+            g.beginPath(); g.moveTo(7.4, -1.6); g.lineTo(12.5, -0.6); g.stroke();
+            g.fillStyle = rgb(dim(hex('#e9e4d4')), 0.45);
+            g.beginPath(); g.ellipse(-1, -4, 2, 5 + Math.sin(time * 50) * 1.5, 0.5, 0, Math.PI * 2); g.fill();
+            g.beginPath(); g.moveTo(-5, 0); g.lineTo(-9, -1.5); g.lineTo(-9, 1.5); g.fill();
+        }
+        g.restore();
+
+        // Its name, faint, while it sips
+        if (vi.phase === 'sip' && !document.body.classList.contains('quiet')) {
+            g.font = '11px "Lumios Typewriter", Georgia, serif';
+            g.fillStyle = document.body.classList.contains('night') ? 'rgba(238,233,220,0.8)' : 'rgba(47,42,31,0.7)';
+            g.textAlign = 'center';
+            g.fillText(vi.v.common || vi.v.name, vi.x, vi.y - 12);
+        }
+    }
+
+    // ---------- taps ----------
+
+    let tagTimer = null;
+    function showTag(p) {
+        const tg = $('tag');
+        const t = p.t;
+        const what = {
+            flower: t.confirmed ? `Seen in flower ${t.seen === 1 ? 'once' : t.seen + ' times'} in the last two weeks` : `Seen ${t.seen === 1 ? 'once' : t.seen + ' times'} lately, in its flowering season`,
+            usual: 'Usually in flower now',
+            soon: 'Comes into flower soon',
+            rest: t.seen ? 'Seen lately, not in flower' : 'Not in flower now'
+        }[t.state];
+        tg.innerHTML = '';
+        const b = document.createElement('b'); b.textContent = label(t);
+        const i = document.createElement('i'); i.textContent = t.common ? t.name : '';
+        const w = document.createElement('div'); w.textContent = what;
+        tg.append(b);
+        if (t.common) tg.append(i);
+        tg.append(w);
+        const x = clamp(p.tip.x, 90, W - 90), y = Math.max(p.tip.y, 120);
+        tg.style.left = x + 'px';
+        tg.style.top = y + 'px';
+        tg.classList.add('show');
+        clearTimeout(tagTimer);
+        tagTimer = setTimeout(() => tg.classList.remove('show'), 3500);
+    }
+
+    canvas.addEventListener('click', e => {
+        if (!model) return;
+        const x = e.clientX, y = e.clientY;
+        // Nearest flower to the tap, front rows first
+        let best = null, bestD = 34;
+        for (const p of plants) {
+            if (!p.tip) continue;
+            const d = Math.hypot(p.tip.x - x, p.tip.y - y) - p.row * 3;
+            if (d < bestD) { bestD = d; best = p; }
+        }
+        if (best) { showTag(best); return; }
+        if (y < groundY - H * 0.05) { fillDetails(); openSheet('details'); }
+        else document.body.classList.toggle('quiet');
+    });
+
+    // ---------- sheets ----------
+
+    function openSheet(id) {
+        closeSheets();
+        $(id).classList.add('open');
+        $('scrim').classList.add('open');
+    }
+
+    function closeSheets() {
+        document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
+        $('scrim').classList.remove('open');
+    }
+
+    function el(tag, cls, text) {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text != null) e.textContent = text;
+        return e;
+    }
+
+    function plantRow(t) {
+        const a = el('a');
+        a.href = `https://www.inaturalist.org/taxa/${t.id}`;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        const pic = el('span', 'pic');
+        if (t.photo) pic.style.backgroundImage = `url("${t.photo.square}")`;
+        else { const d = el('span', 'dot'); d.style.background = lookOf(t).color; pic.append(d); }
+        const words = el('span', 'words');
+        words.append(el('span', 'common', label(t)));
+        if (t.common) words.append(el('span', 'sci', t.name));
+        const when = {
+            flower: t.confirmed ? `seen in flower, ${t.seen} ${t.seen === 1 ? 'sighting' : 'sightings'} lately` : `${t.seen} ${t.seen === 1 ? 'sighting' : 'sightings'} lately, in its flowering season`,
+            usual: 'usually flowering now',
+            soon: t.budding >= 2 ? 'in bud around now' : 'usually starts next month',
+            rest: ''
+        }[t.state];
+        if (when) words.append(el('span', 'when', when));
+        if (t.photo) words.append(el('span', 'credit', 'Photo ' + t.photo.credit));
+        a.append(pic, words);
+        return a;
+    }
+
+    function fillDetails() {
+        if (!model) return;
+        $('detailTitle').textContent = place.name;
+        const seen = byState('flower'), usual = byState('usual'), soon = byState('soon');
+        const facts = $('facts');
+        facts.innerHTML = '';
+        const row = (k, v) => { facts.append(el('dt', '', k), el('dd', '', v)); };
+        row('Seen in flower lately', String(seen.length));
+        row('Usually in flower now', String(usual.length));
+        row('Coming soon', String(soon.length));
+        row('Looking within', distance(model.km));
+        const s = model.season;
+        if (s && s.some(v => v > 0)) row('Bloom peaks', MONTHS[s.indexOf(Math.max(...s))]);
+        drawChart();
+
+        const box = $('plants');
+        box.innerHTML = '';
+        const group = (title, arr, max) => {
+            if (!arr.length) return;
+            box.append(el('p', 'section', title));
+            for (const t of arr.slice(0, max)) box.append(plantRow(t));
+        };
+        group('Seen in flower in the last two weeks', seen, 40);
+        group('Usually in flower now', usual, 30);
+        group('Coming soon', soon, 20);
+        if (!seen.length && !usual.length && !soon.length) box.append(el('p', 'hint', 'Nothing is flowering or budding here right now, going by iNaturalist.'));
+
+        const about = $('about');
+        about.innerHTML = '';
+        const now = new Date();
+        const from = ymd(new Date(now.getTime() - RECENT_DAYS * 86400000));
+        const explore = `https://www.inaturalist.org/observations?lat=${place.lat}&lng=${place.lon}&radius=${model.km}&taxon_id=${FLOWERING_PLANTS}&d1=${from}&verifiable=true`;
+        about.append(
+            'Everything here comes from people posting what they find on ',
+            Object.assign(el('a', '', 'iNaturalist'), { href: explore, target: '_blank', rel: 'noopener' }),
+            `. A plant counts as in flower when someone saw it within ${distance(model.km)} in the last two weeks and either tagged it flowering or saw it in the months it usually flowers within about ${distance(REGION_KM)}. “Usually in flower now” is from past years’ sightings here. Photos belong to the people named, used under their Creative Commons licenses. Grasses and sedges are left out.`
+        );
+    }
+
+    function drawChart() {
+        const svg = $('chart');
+        const s = model.season;
+        svg.innerHTML = '';
+        if (!s || !s.some(v => v > 0)) { svg.style.display = 'none'; $('chartKey').textContent = ''; return; }
+        svg.style.display = '';
+        const w = svg.clientWidth || 340, h = 120;
+        svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        const peak = Math.max(...s);
+        const m = new Date().getMonth();
+        const bw = w / 12;
+        const ns = 'http://www.w3.org/2000/svg';
+        s.forEach((v, i) => {
+            const bh = Math.max(1.5, v / peak * (h - 26));
+            const r = document.createElementNS(ns, 'rect');
+            r.setAttribute('x', i * bw + bw * 0.18);
+            r.setAttribute('width', bw * 0.64);
+            r.setAttribute('y', h - 18 - bh);
+            r.setAttribute('height', bh);
+            r.setAttribute('rx', 2);
+            r.setAttribute('fill', i === m ? '#b0567a' : '#cfc3a6');
+            svg.append(r);
+            const t = document.createElementNS(ns, 'text');
+            t.setAttribute('x', i * bw + bw / 2);
+            t.setAttribute('y', h - 4);
+            t.setAttribute('text-anchor', 'middle');
+            t.setAttribute('font-size', '11');
+            t.setAttribute('fill', i === m ? '#2f2a1f' : '#8d846f');
+            t.textContent = MONTHS[i][0];
+            svg.append(t);
+        });
+        $('chartKey').textContent = 'Flowers people tagged near here, by month, all years. This month is darker.';
+    }
+
+    // ---------- choosing a place ----------
+
+    const PLACE_API = 'https://photon.komoot.io';
+    let searchTimer = null, lastQuery = '';
+    let found = [];
+    let searchState = 'idle'; // idle, looking, failed
+
+    function recentPlaces() { return store.get('bloom-recent-places') || []; }
+    function remember(p) {
+        const list = recentPlaces().filter(x => Math.abs(x.lat - p.lat) > 0.01 || Math.abs(x.lon - p.lon) > 0.01);
+        list.unshift(p);
+        store.set('bloom-recent-places', list.slice(0, 8));
+    }
+
+    function placeButton(p, cur) {
+        const b = el('button');
+        b.append(el('span', 'name', p.name), el('span', 'meta', p.where || ''));
+        if (cur) b.style.fontWeight = 'bold';
+        b.addEventListener('click', () => { closeSheets(); choose(p); });
+        return b;
+    }
+
+    function renderList() {
+        const box = $('list');
+        box.innerHTML = '';
+        const q = $('search').value.trim();
+        if (q.length >= 2) {
+            if (found.length) for (const p of found) box.append(placeButton(p));
+            else if (searchState === 'looking') box.append(el('p', 'hint', 'Looking for that place…'));
+            else if (searchState === 'failed') box.append(el('p', 'hint', 'The place search couldn’t be reached just now.'));
+            else if (q === lastQuery) box.append(el('p', 'hint', 'Nothing by that name. Try a nearby town, or Near me.'));
+            return;
+        }
+        const rec = recentPlaces();
+        if (rec.length) {
+            box.append(el('p', 'section', 'Recent'));
+            for (const p of rec) box.append(placeButton(p, place && Math.abs(p.lat - place.lat) < 0.01 && Math.abs(p.lon - place.lon) < 0.01));
+        }
+        box.append(el('p', 'hint', 'Search for any town, park or valley in the world, or tap Near me.'));
+    }
+
+    function describePlace(pr) {
+        const bits = [];
+        if (pr.city && pr.city !== pr.name) bits.push(pr.city);
+        else if (pr.county && pr.county !== pr.name) bits.push(pr.county);
+        if (pr.state && pr.state !== pr.name) bits.push(pr.state);
+        if (pr.country && pr.countrycode !== 'US') bits.push(pr.country);
+        return bits.slice(0, 2).join(', ');
+    }
+
+    function search(q) {
+        clearTimeout(searchTimer);
+        if (q.length < 2) { found = []; renderList(); return; }
+        searchState = 'looking';
+        renderList();
+        searchTimer = setTimeout(async () => {
+            try {
+                const bias = place ? `&lat=${place.lat}&lon=${place.lon}` : '';
+                const res = await fetch(`${PLACE_API}/api/?q=${encodeURIComponent(q)}&limit=8&lang=en${bias}`);
+                if (!res.ok) throw new Error('place search ' + res.status);
+                const data = await res.json();
+                if ($('search').value.trim() !== q) return;
+                const seen = new Set();
+                found = (data.features || []).map(f => {
+                    const pr = f.properties || {};
+                    const [lon, lat] = f.geometry.coordinates;
+                    return { name: pr.name || q, where: describePlace(pr), lat: Math.round(lat * 1e4) / 1e4, lon: Math.round(lon * 1e4) / 1e4 };
+                }).filter(p => { const k = p.name + p.where; if (seen.has(k)) return false; seen.add(k); return true; });
+                lastQuery = q;
+                searchState = 'idle';
+            } catch (e) {
+                found = [];
+                searchState = 'failed';
+            }
+            renderList();
+        }, 450);
+    }
+
+    async function nameFor(lat, lon) {
+        try {
+            const res = await fetch(`${PLACE_API}/reverse?lat=${lat}&lon=${lon}&lang=en`);
+            const data = await res.json();
+            const pr = ((data.features || [])[0] || {}).properties || {};
+            const name = pr.city || pr.town || pr.village || pr.county || pr.name;
+            if (name) return { name, where: [pr.state, pr.countrycode !== 'US' ? pr.country : ''].filter(Boolean).join(', ') };
+        } catch (e) { /* fall through */ }
+        return { name: 'Near you', where: '' };
+    }
+
+    function choose(p) {
+        remember(p);
+        store.set('bloom-place', p);
+        const h = `${p.lat},${p.lon}`;
+        if (decodeURIComponent(location.hash.slice(1)).split(',').slice(0, 2).join(',') !== h) history.replaceState(null, '', '#' + h);
+        visitor = null;
+        scheduleVisitor(true);
+        load(p);
+    }
+
+    // ---------- wiring ----------
+
+    $('placeBtn').addEventListener('click', e => { e.stopPropagation(); $('search').value = ''; found = []; openSheet('picker'); renderList(); });
+    $('changePlace').addEventListener('click', () => { $('search').value = ''; found = []; openSheet('picker'); renderList(); });
+    $('refresh').addEventListener('click', () => { closeSheets(); if (place) load(place, { fresh: true, quiet: true }); });
+    $('search').addEventListener('input', () => search($('search').value.trim()));
+    $('nearMe').addEventListener('click', () => {
+        if (!navigator.geolocation) return;
+        $('nearMe').textContent = 'Finding…';
+        navigator.geolocation.getCurrentPosition(async pos => {
+            const lat = Math.round(pos.coords.latitude * 1e3) / 1e3, lon = Math.round(pos.coords.longitude * 1e3) / 1e3;
+            const named = await nameFor(lat, lon);
+            $('nearMe').textContent = 'Near me';
+            closeSheets();
+            choose(Object.assign({ lat, lon }, named));
+        }, () => { $('nearMe').textContent = 'Near me'; }, { maximumAge: 3600000, timeout: 15000 });
+    });
+    document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
+    $('scrim').addEventListener('click', closeSheets);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
+
+    let resizeTimer;
+    window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 120); });
+    window.addEventListener('hashchange', () => { const p = placeFromHash(); if (p && (!place || cellOf(p) !== cellOf(place))) choose(p); });
+
+    // Coming back: new sightings post through the day, and the sky follows the clock
+    let lastCheck = Date.now();
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        sun.at = 0;
+        kick();
+        if (place && Date.now() - lastCheck > 3 * 3600000) { lastCheck = Date.now(); load(place, { quiet: true }); }
+    });
+
+    resize();
+    scheduleVisitor(true);
+    load(placeFromHash() || store.get('bloom-place') || DEFAULT_PLACE);
+
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+}
+
+</script>
+</body>
+</html>
