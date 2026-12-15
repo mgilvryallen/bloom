@@ -497,7 +497,8 @@
     const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     const monthAfter = (m, k) => ((m - 1 + k) % 12 + 12) % 12 + 1; // months 1-12
-    const distance = km => useMiles ? `${Math.round(km * 0.621371)} mi` : `${km} km`;
+    const nice = x => x >= 100 ? Math.round(x / 10) * 10 : Math.round(x);
+    const distance = km => useMiles ? `${nice(km * 0.621371)} mi` : `${nice(km)} km`;
     const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
     const smooth = (lo, hi, x) => { const k = clamp((x - lo) / (hi - lo), 0, 1); return k * k * (3 - 2 * k); };
 
@@ -857,7 +858,7 @@
             if (t.seen && (confirmed || usualNow)) state = 'flower';
             else if (!t.seen && usualNow && t.usual >= 2) state = 'usual';
             else if ((pheno.next[t.id] || 0) >= 2 && shareNext >= 0.08 && shareNext > shareNow) state = 'soon';
-            else if (buds >= 2 && !usualNow) state = 'soon';
+            else if (!usualNow && buds >= 2 && (buds / Math.max(all, 1) >= 0.02 || all <= 30)) state = 'soon';
             else state = 'rest';
             // Peak flowering share, used for how lush to draw it
             out.push({
@@ -878,7 +879,7 @@
         const seen = md.taxa.filter(t => t.state === 'flower');
         const usual = md.taxa.filter(t => t.state === 'usual');
         const soon = md.taxa.filter(t => t.state === 'soon');
-        const names = arr => arr.slice(0, 2).map(t => label(t).toLowerCase());
+        const names = arr => arr.slice(0, 2).map(t => label(t));
         const parts = [];
         if (seen.length) {
             const more = seen.length > 2 ? [`${seen.length - 2} more`] : [];
@@ -908,10 +909,12 @@
 
     function renderText() {
         if (!model) return;
-        const n = byState('flower').length + byState('usual').length;
+        let n = byState('flower').length + byState('usual').length;
+        let unitText = 'in flower';
+        if (!n && byState('soon').length) { n = byState('soon').length; unitText = 'in bud'; }
         $('count').innerHTML = '';
         const unit = document.createElement('small');
-        unit.textContent = 'in flower';
+        unit.textContent = unitText;
         $('count').append(document.createTextNode(String(n)), unit);
         $('note').textContent = describe(model);
     }
@@ -1169,7 +1172,7 @@
         }
 
         // Hills, far then near, greener in the growing season
-        const green = lushness;
+        const green = Math.max(lushness, 0.55);
         const far = dim(mix(mix(C.hillFar, hex('#c4b99c'), 1 - green), skyLow, 0.35));
         const near = dim(mix(C.hillNear, hex('#a99a74'), (1 - green) * 0.8));
         for (const [k, col, amp, base] of [[0, far, H * 0.05, groundY - H * 0.06], [1, near, H * 0.035, groundY - H * 0.015]]) {
@@ -1285,7 +1288,7 @@
             const a = state === 'flower' ? 1 : 0.5;
             bloom(p, tx, ty, ang, s * (state === 'flower' ? 1 : 0.85), dim(col), a * open, time);
         } else if (state === 'soon') {
-            bud(tx, ty, ang, s, dim(mix(col, hex('#6f8a4a'), 0.45)), open);
+            bud(tx, ty, ang, s * 1.35, dim(mix(col, hex('#6f8a4a'), 0.3)), open);
         } else if (dry) {
             // Last year's seed heads
             g.fillStyle = rgb(dim(hex('#7d6a48')), 0.85);
@@ -1536,7 +1539,7 @@
             rest: t.seen ? 'Seen lately, not in flower' : 'Not in flower now'
         }[t.state];
         tg.innerHTML = '';
-        const b = document.createElement('b'); b.textContent = label(t);
+        const b = document.createElement('b'); b.textContent = upper(label(t));
         const i = document.createElement('i'); i.textContent = t.common ? t.name : '';
         const w = document.createElement('div'); w.textContent = what;
         tg.append(b);
@@ -1594,7 +1597,7 @@
         if (t.photo) pic.style.backgroundImage = `url("${t.photo.square}")`;
         else { const d = el('span', 'dot'); d.style.background = lookOf(t).color; pic.append(d); }
         const words = el('span', 'words');
-        words.append(el('span', 'common', label(t)));
+        words.append(el('span', 'common', upper(label(t))));
         if (t.common) words.append(el('span', 'sci', t.name));
         const when = {
             flower: t.confirmed ? `seen in flower, ${t.seen} ${t.seen === 1 ? 'sighting' : 'sightings'} lately` : `${t.seen} ${t.seen === 1 ? 'sighting' : 'sightings'} lately, in its flowering season`,
