@@ -696,6 +696,7 @@
     async function load(p, opts = {}) {
         const token = ++loadToken;
         place = p;
+        sun.at = 0; // the sky follows the new place's clock right away
         renderPlace();
         const now = new Date();
         const m = now.getMonth() + 1;
